@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Krafttracker V3 GitHub Sync</title>
+<style>
+:root{--bg:#f4f4f4;--card:#fff;--text:#222;--muted:#666;--border:#ddd}
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;max-width:1050px;margin:auto;padding:14px;background:var(--bg);color:var(--text)}
+h1{margin-bottom:4px}h2,h3{margin-top:0}.small{color:var(--muted);font-size:.9rem}
+.card{background:var(--card);padding:14px;margin-bottom:14px;border-radius:12px;box-shadow:0 2px 8px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+input,select,button{padding:9px;margin:4px 0 8px;border:1px solid var(--border);border-radius:8px;font-size:1rem;width:100%}
+button{background:#222;color:white;border:0;cursor:pointer}.secondary{background:#666}.danger{background:#9b2226}.ghost{background:#eee;color:#222}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.tabs{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}.tabs button{background:#eee;color:#222;flex:1}.tabs button.active{background:#222;color:#fff}
+.section{display:none}.section.active{display:block}
+.exercise-card{border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0;background:#fff}
+.info{background:#f1f1f1;padding:9px;border-radius:8px;margin:8px 0}
+.set-card{border-top:1px solid #eee;padding-top:8px;margin-top:8px}.set-title{font-weight:bold;margin-bottom:5px}
+.normal-set{display:grid;grid-template-columns:68px 58px 36px;gap:7px;align-items:end}
+.side-set{display:grid;grid-template-columns:48px 68px 58px 36px;gap:7px;align-items:end;margin-bottom:4px}
+.side-label{font-weight:bold;padding-top:10px}.note-wrap{display:none;margin-top:6px}.note-wrap.open{display:block}
+.note-toggle{width:36px!important;padding:8px!important;background:#eee!important;color:#222!important}
+table{width:100%;border-collapse:collapse;font-size:.84rem}th,td{border:1px solid #ddd;padding:6px;text-align:center}th{background:#eee}
+.dashboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.metric{background:#f1f1f1;border-radius:10px;padding:10px}.metric b{display:block;font-size:1.2rem}
+.progressbar{height:10px;background:#e1e1e1;border-radius:999px;overflow:hidden;margin:10px 0}.progressbar-inner{height:100%;background:#222;width:0%}
+.hidden{display:none!important}.done{opacity:.55}
+canvas{width:100%;height:300px;border:1px solid #ddd;border-radius:8px;background:#fff}
+.status{padding:9px;border-radius:8px;background:#eef;margin:8px 0;white-space:pre-wrap}
+@media(max-width:760px){body{padding:10px}.row{display:block}table{font-size:.72rem}th,td{padding:4px}.side-set{grid-template-columns:48px 68px 58px 36px}.normal-set{grid-template-columns:68px 58px 36px}}
+</style>
+</head>
+<body>
+<h1>Krafttracker V3</h1>
+<div class="small">Mit Übungsbibliothek, editierbaren Plänen, lokaler Speicherung und optionalem GitHub-Backup.</div>
+
+<div class="tabs">
+<button class="active" onclick="showTab('train',this)">Training</button>
+<button onclick="showTab('plans',this)">Pläne</button>
+<button onclick="showTab('library',this)">Übungen</button>
+<button onclick="showTab('historySec',this)">Historie</button>
+<button onclick="showTab('syncSec',this)">Backup</button>
+</div>
+
+<section id="train" class="section active">
+<div class="card">
+<h2>Dashboard</h2>
+<div class="dashboard">
+<div class="metric"><span>Training</span><b id="dashPlan">A</b><small id="dashDate">-</small></div>
+<div class="metric"><span>Übungen</span><b id="dashCount">0</b><small id="dashDone">0 erledigt</small></div>
+<div class="metric"><span>Letzte Einheit</span><b id="dashLast">-</b><small>für diesen Plan</small></div>
+</div>
+<div class="progressbar"><div id="progressInner" class="progressbar-inner"></div></div>
+<small id="progressText">Noch kein Training geladen.</small>
+</div>
+
+<div class="card">
+<h2>Training starten</h2>
+<div class="grid">
+<div><label>Datum</label><input type="date" id="sessionDate"></div>
+<div><label>Plan</label><select id="planSelect"><option>A</option><option>B</option><option>C</option></select></div>
+<div><label>&nbsp;</label><button onclick="loadPlan()">Training laden</button></div>
+</div>
+<div class="row">
+<button class="secondary" onclick="addTrainingExercise()">+ Übung hinzufügen</button>
+<button onclick="saveTraining()">Training speichern</button>
+</div>
+<div class="row">
+<button class="ghost" onclick="prevExercise()">← Vorherige Übung</button>
+<button class="secondary" onclick="nextExercise()">Nächste Übung →</button>
+<button class="ghost" onclick="showAllExercises()">Alle anzeigen</button>
+</div>
+</div>
+<div id="trainingArea"></div>
+</section>
+
+<section id="plans" class="section">
+<div class="card">
+<h2>Trainingspläne bearbeiten</h2>
+<div class="grid">
+<div><label>Plan</label><select id="editPlan"><option>A</option><option>B</option><option>C</option></select></div>
+<div><label>Übung hinzufügen</label><select id="planExerciseAdd"></select></div>
+<div><label>&nbsp;</label><button onclick="addExerciseToPlan()">Zum Plan hinzufügen</button></div>
+</div>
+<div id="planList"></div>
+</div>
+</section>
+
+<section id="library" class="section">
+<div class="card">
+<h2>Neue Übung / Übung bearbeiten</h2>
+<input type="hidden" id="editExerciseOriginal">
+<div class="grid">
+<div><label>Name</label><input id="exName" placeholder="z.B. Dips"></div>
+<div><label>Typ</label><select id="exType"><option value="normal">normal</option><option value="side">links/rechts</option></select></div>
+<div><label>Sätze</label><input id="exSets" type="number" value="3"></div>
+<div><label>Ziel</label><input id="exTarget" placeholder="z.B. 6–8"></div>
+<div><label>Pause</label><input id="exRest" placeholder="z.B. 3 min"></div>
+</div>
+<div class="row">
+<button onclick="saveExercise()">Übung speichern</button>
+<button class="secondary" onclick="clearExerciseForm()">Formular leeren</button>
+</div>
+</div>
+<div class="card">
+<h2>Übungsbibliothek</h2>
+<div id="exerciseLibrary"></div>
+</div>
+</section>
+
+<section id="historySec" class="section">
+<div class="card">
+<h2>Filter & Verlauf</h2>
+<div class="grid">
+<div><label>Übung</label><select id="filterExercise"></select></div>
+<div><label>Von</label><input type="date" id="fromDate"></div>
+<div><label>Bis</label><input type="date" id="toDate"></div>
+</div>
+<button class="secondary" onclick="resetFilters()">Filter zurücksetzen</button>
+<table><thead><tr><th>Datum</th><th>Plan</th><th>Übung</th><th>Typ</th><th>Sätze</th><th>Top</th><th>Pause</th><th></th></tr></thead><tbody id="history"></tbody></table>
+</div>
+<div class="card">
+<h2>Progression</h2>
+<select id="chartExercise"></select>
+<canvas id="chart" width="900" height="300"></canvas>
+</div>
+<div class="card">
+<button onclick="exportCSV()">CSV exportieren</button>
+<button class="danger" onclick="clearHistory()">Nur Historie löschen</button>
+</div>
+</section>
+
+<section id="syncSec" class="section">
+<div class="card">
+<h2>Backup & GitHub-Sync</h2>
+<p class="small">Lokale Daten bleiben im Browser gespeichert. GitHub-Sync schreibt zusätzlich eine JSON-Datei in dein Repository, damit du sie am PC oder auf einem neuen Handy laden kannst.</p>
+<div class="grid">
+<div><label>GitHub User/Owner</label><input id="ghOwner" placeholder="z.B. deinname"></div>
+<div><label>Repository</label><input id="ghRepo" placeholder="z.B. krafttracker"></div>
+<div><label>Branch</label><input id="ghBranch" placeholder="main" value="main"></div>
+<div><label>Backup-Pfad</label><input id="ghPath" placeholder="backup/krafttracker_backup.json" value="backup/krafttracker_backup.json"></div>
+</div>
+<label>GitHub Token</label>
+<input id="ghToken" type="password" placeholder="Fine-grained token mit Contents: Read and write">
+<div class="row">
+<button onclick="saveGithubSettings()">GitHub-Einstellungen speichern</button>
+<button class="secondary" onclick="loadGithubSettings()">Einstellungen laden</button>
+</div>
+<div class="row">
+<button onclick="githubUpload()">Backup zu GitHub hochladen</button>
+<button class="secondary" onclick="githubDownload()">Backup von GitHub laden</button>
+</div>
+<div class="row">
+<button onclick="exportBackup()">JSON lokal exportieren</button>
+<button class="secondary" onclick="$('backupFile').click()">JSON lokal importieren</button>
+</div>
+<input type="file" id="backupFile" accept=".json" onchange="importBackup(event)" style="display:none">
+<div id="syncStatus" class="status">Noch kein Sync ausgeführt.</div>
+</div>
+
+<div class="card">
+<h2>Token-Hinweis</h2>
+<p class="small">Empfohlen: ein Fine-grained Personal Access Token nur für dieses Repository mit <b>Contents: Read and write</b>. Der Token wird nur lokal in diesem Browser gespeichert. Nutze idealerweise ein privates Repository, weil die Backup-Datei Trainingsdaten enthält.</p>
+</div>
+</section>
+
+<script>
+const defaultExercises=[
+{name:"Kreuzheben",type:"normal",sets:3,target:"6–8",rest:"3 min"},
+{name:"Bankdrücken",type:"normal",sets:3,target:"3–5",rest:"3 min"},
+{name:"Vorgebeugtes Langhantelrudern",type:"normal",sets:3,target:"3–5",rest:"3 min"},
+{name:"Bulgarian Split Squat",type:"side",sets:3,target:"8 je Seite",rest:"2 min"},
+{name:"AB-Roller",type:"normal",sets:3,target:"10–15",rest:"1 min"},
+{name:"Kniebeuge",type:"normal",sets:3,target:"6–8",rest:"3 min"},
+{name:"Klimmzüge",type:"normal",sets:3,target:"3–5",rest:"3 min"},
+{name:"Schulterdrücken",type:"normal",sets:3,target:"3–5",rest:"3 min"},
+{name:"Ausfallschritt",type:"side",sets:3,target:"8 je Seite",rest:"2 min"},
+{name:"Plank",type:"normal",sets:3,target:"60s",rest:"1 min"},
+{name:"Fingerboard",type:"normal",sets:3,target:"5×10s Hang + 5s Pause",rest:"3 min Satzpause"},
+{name:"Dynamische Deadlifts",type:"normal",sets:3,target:"8–10",rest:"2 min"},
+{name:"Core",type:"normal",sets:3,target:"frei",rest:"1 min"},
+{name:"Finger Strength",type:"normal",sets:3,target:"5×10s Lift + 5s Pause",rest:"3 min Satzpause"},
+{name:"Halo",type:"normal",sets:3,target:"8–10",rest:"1 min"}
+];
+const defaultPlans={
+A:["Kreuzheben","Bankdrücken","Vorgebeugtes Langhantelrudern","Bulgarian Split Squat","AB-Roller"],
+B:["Kniebeuge","Klimmzüge","Schulterdrücken","Ausfallschritt","Plank"],
+C:["Fingerboard","Dynamische Deadlifts","Core","Finger Strength","Halo"]
+};
+const key="krafttracker_v3_data";
+const ghKey="krafttracker_github_settings";
+let currentIndex=0,singleMode=true;
+const $=id=>document.getElementById(id);
+function getStore(){let s=JSON.parse(localStorage.getItem(key)||"null");if(!s){s={exercises:defaultExercises,plans:defaultPlans,history:[]};localStorage.setItem(key,JSON.stringify(s))}return s}
+function setStore(s){localStorage.setItem(key,JSON.stringify(s))}
+function exByName(name){return getStore().exercises.find(e=>e.name===name)||{name,type:"normal",sets:3,target:"frei",rest:"-"}}
+function exerciseNames(){return getStore().exercises.map(e=>e.name).sort()}
+function init(){
+ $("sessionDate").valueAsDate=new Date();$("editPlan").onchange=renderPlans;
+ ["filterExercise","fromDate","toDate"].forEach(id=>$(id).onchange=renderHistory);$("chartExercise").onchange=drawChart;
+ loadGithubSettings(false);loadPlan();renderAll();
+}
+function showTab(id,btn){document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));$(id).classList.add("active");document.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("active"));btn.classList.add("active");renderAll()}
+function renderAll(){renderLibrary();renderPlans();renderSelects();renderHistory();updateDashboard()}
+function renderSelects(){const names=exerciseNames();["planExerciseAdd","filterExercise","chartExercise"].forEach(id=>{const old=$(id).value;$(id).innerHTML=id==="filterExercise"?'<option value="">Alle Übungen</option>':"";names.forEach(n=>$(id).add(new Option(n,n)));if(old)$(id).value=old})}
+function loadPlan(){$("trainingArea").innerHTML="";const s=getStore(),plan=$("planSelect").value;(s.plans[plan]||[]).forEach(name=>addTrainingExercise(name));currentIndex=0;singleMode=true;updateVisibility();updateDashboard()}
+function addTrainingExercise(name=null){const ex=name?exByName(name):exByName(exerciseNames()[0]);const id="ex"+Date.now()+Math.random().toString(16).slice(2);const div=document.createElement("div");div.className="card exercise-card";div.id=id;div.dataset.done="false";div.innerHTML=`<div class="grid"><div><label>Übung</label><select class="blockName" onchange="blockExerciseChanged('${id}')">${exerciseNames().map(n=>`<option ${n===ex.name?"selected":""}>${n}</option>`).join("")}</select></div><div><label>Typ</label><select class="blockType" onchange="resetSets('${id}')"><option value="normal" ${ex.type==="normal"?"selected":""}>normal</option><option value="side" ${ex.type==="side"?"selected":""}>links/rechts</option></select></div><div><label>Aktion</label><button class="danger" onclick="removeBlock('${id}')">überspringen</button></div></div><div class="info blockInfo"></div><div class="row"><button class="secondary" onclick="loadLast('${id}')">Werte übernehmen</button><button class="secondary" onclick="addSet('${id}')">+ Satz</button></div><div class="sets"></div><button class="ghost" onclick="markDoneNext('${id}')">Übung erledigt → Nächste</button>`;$("trainingArea").appendChild(div);updateBlockInfo(id);resetSets(id);updateVisibility()}
+function blockExerciseChanged(id){const div=$(id),ex=exByName(div.querySelector(".blockName").value);div.querySelector(".blockType").value=ex.type;updateBlockInfo(id);resetSets(id)}
+function updateBlockInfo(id){const div=$(id),ex=exByName(div.querySelector(".blockName").value);div.querySelector(".blockInfo").innerHTML=`<b>Vorgabe:</b> ${ex.sets}×${ex.target} · <b>Pause:</b> ${ex.rest}`}
+function resetSets(id){const div=$(id),ex=exByName(div.querySelector(".blockName").value);div.querySelector(".sets").innerHTML="";for(let i=0;i<ex.sets;i++)addSet(id)}
+function addSet(id,s={}){const div=$(id),type=div.querySelector(".blockType").value,ex=exByName(div.querySelector(".blockName").value),sets=div.querySelector(".sets"),n=sets.children.length+1;const row=document.createElement("div");row.className="set-card";if(type==="side")row.innerHTML=`<div class="set-title">Satz ${n}</div><div class="small">Ziel: ${ex.target}</div><div class="side-set"><div class="side-label">Links</div><input type="number" step="0.5" class="lw" placeholder="kg" value="${s.leftWeight||""}"><input class="lr" placeholder="Wdh." value="${s.leftReps||""}"><button type="button" class="note-toggle" onclick="toggleNote(this)">+</button></div><div class="note-wrap"><input class="noteL" placeholder="Notiz links" value="${s.noteL||""}"></div><div class="side-set"><div class="side-label">Rechts</div><input type="number" step="0.5" class="rw" placeholder="kg" value="${s.rightWeight||""}"><input class="rr" placeholder="Wdh." value="${s.rightReps||""}"><button type="button" class="note-toggle" onclick="toggleNote(this)">+</button></div><div class="note-wrap"><input class="noteR" placeholder="Notiz rechts" value="${s.noteR||""}"></div>`;else row.innerHTML=`<div class="set-title">Satz ${n}</div><div class="small">Ziel: ${ex.target}</div><div class="normal-set"><input type="number" step="0.5" class="w" placeholder="kg" value="${s.weight||""}"><input class="r" placeholder="Wdh." value="${s.reps||""}"><button type="button" class="note-toggle" onclick="toggleNote(this)">+</button></div><div class="note-wrap"><input class="note" placeholder="Notiz optional" value="${s.note||""}"></div>`;sets.appendChild(row)}
+function toggleNote(btn){const wraps=btn.closest(".set-card").querySelectorAll(".note-wrap");const idx=[...btn.closest(".set-card").querySelectorAll(".note-toggle")].indexOf(btn);wraps[Math.max(0,idx)].classList.toggle("open")}
+function removeBlock(id){$(id).remove();if(currentIndex>=blocks().length)currentIndex=Math.max(0,blocks().length-1);updateVisibility()}
+function blocks(){return [...document.querySelectorAll(".exercise-card")]}
+function updateVisibility(){const bs=blocks();bs.forEach((b,i)=>b.classList.toggle("hidden",singleMode&&i!==currentIndex));updateDashboard()}
+function nextExercise(){currentIndex=Math.min(blocks().length-1,currentIndex+1);singleMode=true;updateVisibility()}
+function prevExercise(){currentIndex=Math.max(0,currentIndex-1);singleMode=true;updateVisibility()}
+function showAllExercises(){singleMode=false;updateVisibility()}
+function markDoneNext(id){$(id).dataset.done="true";$(id).classList.add("done");nextExercise();updateDashboard()}
+function readBlock(div){const ex=exByName(div.querySelector(".blockName").value),type=div.querySelector(".blockType").value;const sets=[...div.querySelectorAll(".set-card")].map((r,i)=>type==="side"?{set:i+1,leftWeight:r.querySelector(".lw").value,leftReps:r.querySelector(".lr").value,rightWeight:r.querySelector(".rw").value,rightReps:r.querySelector(".rr").value,noteL:r.querySelector(".noteL")?.value||"",noteR:r.querySelector(".noteR")?.value||""}:{set:i+1,weight:r.querySelector(".w").value,reps:r.querySelector(".r").value,note:r.querySelector(".note")?.value||""}).filter(s=>Object.entries(s).some(([k,v])=>k!=="set"&&v!==""));return {date:$("sessionDate").value,plan:$("planSelect").value,exercise:ex.name,type,sets,rest:ex.rest,target:ex.target}}
+function loadLast(id){const div=$(id),name=div.querySelector(".blockName").value,h=getStore().history.filter(x=>x.exercise===name);if(!h.length){alert("Noch keine Werte.");return}const last=h[h.length-1];div.querySelector(".blockType").value=last.type;div.querySelector(".sets").innerHTML="";last.sets.forEach(s=>addSet(id,s))}
+function saveTraining(){const entries=blocks().map(readBlock).filter(e=>e.sets.length);if(!entries.length){alert("Bitte mindestens einen Satz eintragen.");return}const s=getStore();entries.forEach(e=>s.history.push(e));setStore(s);blocks().forEach(b=>{b.dataset.done="true";b.classList.add("done")});alert("Training gespeichert.");renderAll()}
+function updateDashboard(){const bs=blocks(),done=bs.filter(b=>b.dataset.done==="true").length,total=bs.length,plan=$("planSelect").value;$("dashPlan").textContent=plan;$("dashDate").textContent=$("sessionDate").value||"-";$("dashCount").textContent=total;$("dashDone").textContent=done+" erledigt";$("progressInner").style.width=(total?Math.round(done/total*100):0)+"%";$("progressText").textContent=total?`${done} von ${total} Übungen erledigt · aktuell ${Math.min(currentIndex+1,total)}/${total}`:"Noch kein Training geladen.";const last=getStore().history.filter(x=>x.plan===plan).slice(-1)[0];$("dashLast").textContent=last?last.date:"-"}
+function renderLibrary(){const s=getStore();$("exerciseLibrary").innerHTML="";s.exercises.forEach(ex=>{$("exerciseLibrary").innerHTML+=`<div class="exercise-card"><b>${ex.name}</b><br><span class="small">${ex.type} · ${ex.sets}×${ex.target} · ${ex.rest}</span><div class="row"><button class="secondary" onclick="editExercise('${ex.name}')">Bearbeiten</button><button class="danger" onclick="deleteExercise('${ex.name}')">Löschen</button></div></div>`})}
+function saveExercise(){const s=getStore(),orig=$("editExerciseOriginal").value,name=$("exName").value.trim();if(!name){alert("Name fehlt.");return}const ex={name,type:$("exType").value,sets:Number($("exSets").value)||3,target:$("exTarget").value||"frei",rest:$("exRest").value||"-"};if(orig){const idx=s.exercises.findIndex(e=>e.name===orig);if(idx>=0)s.exercises[idx]=ex;Object.keys(s.plans).forEach(p=>s.plans[p]=s.plans[p].map(n=>n===orig?name:n));}else{s.exercises.push(ex)}setStore(s);clearExerciseForm();renderAll();loadPlan()}
+function editExercise(name){const ex=exByName(name);$("editExerciseOriginal").value=name;$("exName").value=ex.name;$("exType").value=ex.type;$("exSets").value=ex.sets;$("exTarget").value=ex.target;$("exRest").value=ex.rest;showTab("library",document.querySelector(".tabs button:nth-child(3)"))}
+function clearExerciseForm(){$("editExerciseOriginal").value="";$("exName").value="";$("exType").value="normal";$("exSets").value=3;$("exTarget").value="";$("exRest").value=""}
+function deleteExercise(name){if(!confirm("Übung löschen?"))return;const s=getStore();s.exercises=s.exercises.filter(e=>e.name!==name);Object.keys(s.plans).forEach(p=>s.plans[p]=s.plans[p].filter(n=>n!==name));setStore(s);renderAll();loadPlan()}
+function renderPlans(){const s=getStore(),p=$("editPlan").value,list=s.plans[p]||[];$("planList").innerHTML="";list.forEach((n,i)=>{$("planList").innerHTML+=`<div class="exercise-card"><b>${i+1}. ${n}</b><div class="row"><button class="secondary" onclick="movePlanItem(${i},-1)">↑</button><button class="secondary" onclick="movePlanItem(${i},1)">↓</button><button class="danger" onclick="removePlanItem(${i})">Entfernen</button></div></div>`})}
+function addExerciseToPlan(){const s=getStore(),p=$("editPlan").value,n=$("planExerciseAdd").value;s.plans[p].push(n);setStore(s);renderPlans()}
+function movePlanItem(i,dir){const s=getStore(),p=$("editPlan").value,a=s.plans[p],j=i+dir;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];setStore(s);renderPlans()}
+function removePlanItem(i){const s=getStore(),p=$("editPlan").value;s.plans[p].splice(i,1);setStore(s);renderPlans()}
+function formatSets(sets,type){return type==="side"?(sets||[]).map(s=>`${s.set}: L ${s.leftWeight||"-"}kg×${s.leftReps||"-"} | R ${s.rightWeight||"-"}kg×${s.rightReps||"-"}`).join(" | "):(sets||[]).map(s=>`${s.set}: ${s.weight||"-"}kg×${s.reps||"-"}`).join(" | ")}
+function topWeight(sets,type){let vals=[];if(type==="side")(sets||[]).forEach(s=>{vals.push(Number(s.leftWeight));vals.push(Number(s.rightWeight))});else vals=(sets||[]).map(s=>Number(s.weight));vals=vals.filter(x=>!isNaN(x));return vals.length?Math.max(...vals):""}
+function filteredHistory(){let h=getStore().history;if($("filterExercise").value)h=h.filter(x=>x.exercise===$("filterExercise").value);if($("fromDate").value)h=h.filter(x=>x.date>=$("fromDate").value);if($("toDate").value)h=h.filter(x=>x.date<=$("toDate").value);return h}
+function renderHistory(){const s=getStore(),h=filteredHistory();$("history").innerHTML="";h.forEach(x=>{const i=s.history.findIndex(y=>y.date===x.date&&y.exercise===x.exercise&&JSON.stringify(y.sets)===JSON.stringify(x.sets));$("history").innerHTML+=`<tr><td>${x.date}</td><td>${x.plan}</td><td>${x.exercise}</td><td>${x.type}</td><td>${formatSets(x.sets,x.type)}</td><td>${topWeight(x.sets,x.type)||"-"}</td><td>${x.rest}</td><td><button class="danger" onclick="deleteHistory(${i})">Löschen</button></td></tr>`});drawChart()}
+function deleteHistory(i){const s=getStore();s.history.splice(i,1);setStore(s);renderAll()}
+function resetFilters(){$("filterExercise").value="";$("fromDate").value="";$("toDate").value="";renderHistory()}
+function drawChart(){const e=$("chartExercise").value,h=getStore().history.filter(x=>x.exercise===e).map(x=>({...x,w:topWeight(x.sets,x.type)})).filter(x=>x.w!=="");const c=$("chart"),ctx=c.getContext("2d");ctx.clearRect(0,0,c.width,c.height);ctx.font="13px Arial";if(h.length<2){ctx.fillText("Mindestens zwei Einträge mit Gewicht nötig.",30,40);return}const p=50,w=c.width-p*2,ch=c.height-p*2,vals=h.map(x=>Number(x.w)),mn=Math.min(...vals),mx=Math.max(...vals),r=mx-mn||1;ctx.beginPath();ctx.moveTo(p,p);ctx.lineTo(p,p+ch);ctx.lineTo(p+w,p+ch);ctx.stroke();ctx.beginPath();h.forEach((x,i)=>{let xx=p+i*w/(h.length-1),yy=p+ch-(Number(x.w)-mn)/r*ch;if(i)ctx.lineTo(xx,yy);else ctx.moveTo(xx,yy)});ctx.stroke();h.forEach((x,i)=>{let xx=p+i*w/(h.length-1),yy=p+ch-(Number(x.w)-mn)/r*ch;ctx.fillRect(xx-3,yy-3,6,6);ctx.fillText(x.w+"kg",xx-14,yy-10);ctx.fillText(x.date.slice(5),xx-16,p+ch+20)})}
+function exportCSV(){let csv="Datum,Plan,Uebung,Typ,Satz,Gewicht,Wdh,Links_Gewicht,Links_Wdh,Rechts_Gewicht,Rechts_Wdh,Notiz,Pause\\n";getStore().history.forEach(x=>(x.sets||[]).forEach(s=>{csv+=[x.date,x.plan,x.exercise,x.type,s.set,s.weight,s.reps,s.leftWeight,s.leftReps,s.rightWeight,s.rightReps,s.note||((s.noteL||"")+"/"+(s.noteR||"")),x.rest].map(v=>'"'+String(v||"").replaceAll('"','""')+'"').join(",")+"\\n"}));download("krafttracker.csv",csv,"text/csv")}
+function exportBackup(){download("krafttracker_backup.json",JSON.stringify(getStore(),null,2),"application/json")}
+function importBackup(ev){const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{setStore(JSON.parse(r.result));renderAll();loadPlan();syncStatus("Backup importiert.")}catch(e){alert("Backup konnte nicht gelesen werden.")}};r.readAsText(f)}
+function download(name,content,type){const blob=new Blob([content],{type}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+function clearHistory(){if(confirm("Nur Trainingshistorie löschen?")){const s=getStore();s.history=[];setStore(s);renderAll()}}
+
+// GitHub Sync
+function syncStatus(msg){$("syncStatus").textContent=msg}
+function saveGithubSettings(){const settings={owner:$("ghOwner").value.trim(),repo:$("ghRepo").value.trim(),branch:$("ghBranch").value.trim()||"main",path:$("ghPath").value.trim()||"backup/krafttracker_backup.json",token:$("ghToken").value.trim()};localStorage.setItem(ghKey,JSON.stringify(settings));syncStatus("GitHub-Einstellungen lokal gespeichert.")}
+function loadGithubSettings(show=true){const s=JSON.parse(localStorage.getItem(ghKey)||"{}");$("ghOwner").value=s.owner||"";$("ghRepo").value=s.repo||"";$("ghBranch").value=s.branch||"main";$("ghPath").value=s.path||"backup/krafttracker_backup.json";$("ghToken").value=s.token||"";if(show)syncStatus("GitHub-Einstellungen geladen.")}
+function ghSettings(){const s={owner:$("ghOwner").value.trim(),repo:$("ghRepo").value.trim(),branch:$("ghBranch").value.trim()||"main",path:$("ghPath").value.trim()||"backup/krafttracker_backup.json",token:$("ghToken").value.trim()};if(!s.owner||!s.repo||!s.token)throw new Error("Bitte Owner, Repository und Token eintragen.");return s}
+function utf8ToBase64(str){return btoa(unescape(encodeURIComponent(str)))}
+function base64ToUtf8(str){return decodeURIComponent(escape(atob(str.replace(/\\n/g,""))))}
+async function githubGetFile(s){const url=`https://api.github.com/repos/${s.owner}/${s.repo}/contents/${encodeURIComponent(s.path).replace(/%2F/g,"/")}?ref=${encodeURIComponent(s.branch)}`;const res=await fetch(url,{headers:{Authorization:`Bearer ${s.token}`,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});if(res.status===404)return null;if(!res.ok)throw new Error("GitHub GET Fehler: "+res.status+" "+await res.text());return await res.json()}
+async function githubUpload(){try{const s=ghSettings();saveGithubSettings();syncStatus("Lade bestehende Backup-Datei von GitHub...");const existing=await githubGetFile(s);const content=JSON.stringify(getStore(),null,2);const body={message:"Update Krafttracker backup",content:utf8ToBase64(content),branch:s.branch};if(existing&&existing.sha)body.sha=existing.sha;syncStatus("Schreibe Backup zu GitHub...");const url=`https://api.github.com/repos/${s.owner}/${s.repo}/contents/${encodeURIComponent(s.path).replace(/%2F/g,"/")}`;const res=await fetch(url,{method:"PUT",headers:{Authorization:`Bearer ${s.token}`,Accept:"application/vnd.github+json","Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},body:JSON.stringify(body)});if(!res.ok)throw new Error("GitHub PUT Fehler: "+res.status+" "+await res.text());syncStatus("Backup erfolgreich zu GitHub hochgeladen:\\n"+s.owner+"/"+s.repo+"/"+s.path)}catch(e){syncStatus("Fehler beim GitHub-Upload:\\n"+e.message)}}
+async function githubDownload(){try{const s=ghSettings();saveGithubSettings();syncStatus("Lade Backup von GitHub...");const file=await githubGetFile(s);if(!file)throw new Error("Backup-Datei nicht gefunden.");const json=base64ToUtf8(file.content);const parsed=JSON.parse(json);if(!parsed.exercises||!parsed.plans||!parsed.history)throw new Error("Backup-Datei hat nicht das erwartete Format.");if(!confirm("Lokale Daten durch GitHub-Backup ersetzen?"))return;setStore(parsed);renderAll();loadPlan();syncStatus("Backup erfolgreich von GitHub geladen und lokal übernommen.")}catch(e){syncStatus("Fehler beim GitHub-Download:\\n"+e.message)}}
+function clearLocalGithubSettings(){localStorage.removeItem(ghKey);loadGithubSettings(false);syncStatus("GitHub-Einstellungen gelöscht.")}
+init();
+</script>
+</body>
+</html>
